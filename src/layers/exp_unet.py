@@ -1,4 +1,5 @@
 # GroupNorm https://arxiv.org/pdf/1803.08494
+# simple diffusion https://arxiv.org/pdf/2301.11093
 import torch as tr
 import torch.nn as nn
 import torch.nn.functional as F
@@ -127,7 +128,7 @@ def sincos_pos_emb_2d(h, w, dim, device):
     return emb.reshape(h * w, dim)
 
 class DiTBlock(nn.Module):
-    def __init__(self, hidden_size, cond_dim, num_heads=8, mlp_ratio=4.0):
+    def __init__(self, hidden_size, cond_dim, num_heads=4, mlp_ratio=2.0, dropout=0.1):
         super().__init__()
         self.norm1 = nn.LayerNorm(hidden_size, elementwise_affine=False, eps=1e-6)
         self.attn = MultiHeadSelfAttention(hidden_size, num_heads)
@@ -148,18 +149,20 @@ class DiTBlock(nn.Module):
         nn.init.zeros_(self.adaLN_modulation[-1].weight)
         nn.init.zeros_(self.adaLN_modulation[-1].bias)
  
+        self.drop = nn.Dropout(dropout)
+
     def forward(self, x, c):
         (shift_msa, scale_msa, gate_msa,
          shift_mlp, scale_mlp, gate_mlp) = self.adaLN_modulation(c).chunk(6, dim=1)
  
-        x = x + gate_msa.unsqueeze(1) * self.attn(modulate(self.norm1(x), shift_msa, scale_msa))
-        x = x + gate_mlp.unsqueeze(1) * self.mlp(modulate(self.norm2(x), shift_mlp, scale_mlp))
+        x = x + gate_msa.unsqueeze(1) * self.drop(self.attn(modulate(self.norm1(x), shift_msa, scale_msa)))
+        x = x + gate_mlp.unsqueeze(1) * self.drop(self.mlp(modulate(self.norm2(x), shift_mlp, scale_mlp)))
         return x
  
  
 class DiTStack(nn.Module):
     """Aplana el mapa una vez, aplica `depth` bloques DiT y lo reconstruye."""
-    def __init__(self, channels, cond_dim, depth=4, num_heads=8, mlp_ratio=4.0, use_pos_emb=True):
+    def __init__(self, channels, cond_dim, depth=1, num_heads=8, mlp_ratio=2.0, use_pos_emb=True):
         super().__init__()
         self.use_pos_emb = use_pos_emb
         self.blocks = nn.ModuleList([
@@ -242,7 +245,7 @@ class convnextblock_unet(nn.Module):
         return logits
 
 class SelfAttn_UNet(SimpleUNet):
-    def __init__(self, in_channels=18, out_channels=2, base_dim=64, num_heads=8):
+    def __init__(self, in_channels=18, out_channels=2, base_dim=64, num_heads=4):
         """
         in_channels=18: 16 (Pair Rep) + 2 (Noisy One-Hot Contact Map)
         out_channels=2: Logits: 0 (no-contact), 1 (contact)
@@ -279,7 +282,7 @@ class SelfAttn_UNet(SimpleUNet):
 
 class DiT_UNet(SimpleUNet):
     def __init__(self, in_channels=18, out_channels=2, base_dim=64,
-                 depth=4, num_heads=8, mlp_ratio=4.0, use_pos_emb=True):
+                 depth=1, num_heads=4, mlp_ratio=2.0, use_pos_emb=True):
         """
         in_channels=18: 16 (Pair Rep) + 2 (Noisy One-Hot Contact Map)
         out_channels=2: Logits: 0 (no-contact), 1 (contact)

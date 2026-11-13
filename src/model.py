@@ -3,7 +3,11 @@ from src.diffusion_extended import DiffusionModelWithLoss
 from src.layers.simpleunet import SimpleUNet
 from src.layers.symmetric_unet import SymmetricUNet
 from src.layers.symmetric_ResNetunet import SymmetricResNetUNet_Hard, SymmetricResNetUNet_Soft
-from src.layers.unet_versions import Unet_k5, Unet_k7, Unet_dilated, Unet_dilated2 
+from src.layers.unet_versions import (
+                                    Unet_k5, unet_k5_k5_k5_bw2, Unet_k7, unet_k3_k3d2_k3d2_bw4, unet_k3_k3dd2_k3dd2_bw4,
+                                    unet_k7_k5_k3d2_bw4, unet_k7_k5_k3d2_bw2,unet_k3_k3d2_k3d4_bw4, unet_k3_k3_k3_bw1,
+                                    unet_k3_k3_k3_bw2, unet_k3_k3d2_k3d4_bw4, unet_k3_k3_k3_bw1, unet_k3_k3_k3_bw2, 
+                                    unet_k5_k5d2_k3d4_bw2,unet_k5_k5_k5_bw2,  )
 from src.layers.exp_unet import convnextblock_unet, SelfAttn_UNet, DiT_UNet
 from src.layers.AdaGNunet import AdaGN1_UNet, AdaGN2_UNet
 
@@ -18,8 +22,15 @@ DIFFUSER_REGISTRY = {
     "symmetric_resnet_unet_hard": SymmetricResNetUNet_Hard,
     "unet_k5": Unet_k5,
     "unet_k7": Unet_k7,
-    "unet_dilated": Unet_dilated,
-    "unet_dilated2": Unet_dilated2,
+    "unet_k3_k3d2_k3d2_bw4":   unet_k3_k3d2_k3d2_bw4,
+    "unet_k3_k3dd2_k3dd2_bw4": unet_k3_k3dd2_k3dd2_bw4,
+    "unet_k3_k3d2_k3d4_bw4":   unet_k3_k3d2_k3d4_bw4,
+    "unet_k3_k3_k3_bw1":       unet_k3_k3_k3_bw1,
+    "unet_k3_k3_k3_bw2":       unet_k3_k3_k3_bw2,
+    "unet_k7_k5_k3d2_bw4":     unet_k7_k5_k3d2_bw4,
+    "unet_k7_k5_k3d2_bw2":     unet_k7_k5_k3d2_bw2,
+    "unet_k5_k5d2_k3d4_bw2":   unet_k5_k5d2_k3d4_bw2,
+    "unet_k5_k5_k5_bw2":       unet_k5_k5_k5_bw2,
     "convnext_unet": convnextblock_unet,  
     "selfattn_unet": SelfAttn_UNet,
     "dit_unet": DiT_UNet,

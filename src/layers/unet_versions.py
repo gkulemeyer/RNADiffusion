@@ -1,161 +1,149 @@
-# GroupNorm https://arxiv.org/pdf/1803.08494
-import torch as tr
 import torch.nn as nn
-import torch.nn.functional as F
-import math
 
-from .simpleunet import SinusoidalPosEmb, ResBlock, SimpleUNet
+from .simpleunet import ResBlock, SimpleUNet
 
-class ResBlock_k5(ResBlock):
-    def __init__(self, in_c, out_c, time_emb_dim):
+
+# =============================================================================
+# ResBlock_kd
+# =============================================================================
+class ResBlock_kd(ResBlock):
+    """
+    k:  tamaño de kernel de conv1 y conv2
+    d:  dilatación de conv2
+    d1: dilatación de conv1 (por defecto 1, sin dilatar, para evitar gridding)
+    """
+    def __init__(self, in_c, out_c, time_emb_dim, k=3, d=1, d1=1):
         super().__init__(in_c, out_c, time_emb_dim)
-        self.conv1 = nn.Conv2d(in_c, out_c, 5, padding=2) 
-        self.conv2 = nn.Conv2d(out_c, out_c, 5, padding=2) 
-        self.time_emb_dim = time_emb_dim 
+        self.conv1 = nn.Conv2d(in_c, out_c, k, padding=d1 * (k - 1) // 2, dilation=d1)
+        self.conv2 = nn.Conv2d(out_c, out_c, k, padding=d * (k - 1) // 2, dilation=d)
 
-class ResBlock_k7(ResBlock):
-    def __init__(self, in_c, out_c, time_emb_dim):
-        super().__init__(in_c, out_c, time_emb_dim)
-        self.conv1 = nn.Conv2d(in_c, out_c, 7, padding=3) 
-        self.conv2 = nn.Conv2d(out_c, out_c, 7, padding=3) 
-        self.time_emb_dim = time_emb_dim  
-        
-class ResBlock_dilated1(ResBlock):
-    def __init__(self, in_c, out_c, time_emb_dim):
-        super().__init__(in_c, out_c, time_emb_dim)
-        self.conv1 = nn.Conv2d(in_c, out_c, 3, padding=1, dilation=1) 
-        self.conv2 = nn.Conv2d(out_c, out_c, 3, padding=1, dilation=1) 
 
-class ResBlock_dilated2(ResBlock):
-    def __init__(self, in_c, out_c, time_emb_dim):
-        super().__init__(in_c, out_c, time_emb_dim)
-        self.conv1 = nn.Conv2d(in_c, out_c, 3, padding=1, dilation=2) 
-        self.conv2 = nn.Conv2d(out_c, out_c, 3, padding=1, dilation=2) 
-
-class Unet_k5(SimpleUNet):
+# =============================================================================
+# Kernels grandes
+# =============================================================================
+class Unet_k5(SimpleUNet):                      # C1: k5 en todo                         (1.66 M con bd=32)
     def __init__(self, in_channels=18, out_channels=2, base_dim=64):
-        super().__init__(in_channels, out_channels, base_dim)
-        self.inc = ResBlock_k5(in_channels, base_dim)
-        self.enc2 = ResBlock_k5(base_dim, base_dim * 2)
-        self.bot1 = ResBlock_k5(base_dim * 2, base_dim * 4)
-        self.bot2 = ResBlock_k5(base_dim * 4, base_dim * 2)
-        self.dec1 = ResBlock_k5(base_dim * 4, base_dim * 2)
-        self.dec2 = ResBlock_k5(base_dim * 3, base_dim)
-
-class Unet_k7(SimpleUNet):
-    def __init__(self, in_channels=18, out_channels=2, base_dim=64):
-        super().__init__(in_channels, out_channels, base_dim)
-        self.inc = ResBlock_k7(in_channels, base_dim)
-        self.enc2 = ResBlock_k7(base_dim, base_dim * 2)
-        self.bot1 = ResBlock_k7(base_dim * 2, base_dim * 4)
-        self.bot2 = ResBlock_k7(base_dim * 4, base_dim * 2)
-        self.dec1 = ResBlock_k7(base_dim * 4, base_dim * 2)
-        self.dec2 = ResBlock_k7(base_dim * 3, base_dim)
-
-class Unet_dilated(SimpleUNet):
-    def __init__(self, in_channels=18, out_channels=2, base_dim=64):
-        super().__init__(in_channels, out_channels, base_dim)
-        self.inc = ResBlock(in_channels, base_dim)
-        self.enc2 = ResBlock_dilated1(base_dim, base_dim * 2)
-        self.bot1 = ResBlock_dilated1(base_dim * 2, base_dim * 4)
-        self.bot2 = ResBlock_dilated1(base_dim * 4, base_dim * 2)
-        self.dec1 = ResBlock_dilated1(base_dim * 4, base_dim * 2)
-        self.dec2 = ResBlock(base_dim * 3, base_dim)
-        
-class Unet_dilated2(SimpleUNet):
-    def __init__(self, in_channels=18, out_channels=2, base_dim=64):
-        super().__init__(in_channels, out_channels, base_dim)
-        self.inc = ResBlock(in_channels, base_dim)
-        self.enc2 = ResBlock_dilated2(base_dim, base_dim * 2)
-        self.bot1 = ResBlock_dilated2(base_dim * 2, base_dim * 4)
-        self.bot2 = ResBlock_dilated2(base_dim * 4, base_dim * 2)
-        self.dec1 = ResBlock_dilated2(base_dim * 4, base_dim * 2)
-        self.dec2 = ResBlock(base_dim * 3, base_dim)
-        
-class Unet_bottleneck2_1(SimpleUNet):
-    def __init__(self, in_channels=18, out_channels=2, base_dim=64):
-        super().__init__(in_channels, out_channels, base_dim)
-
-        # Time Embedding
+        super().__init__(in_channels=in_channels, out_channels=out_channels, base_dim=base_dim)
         time_dim = base_dim * 4
-        self.time_mlp = nn.Sequential(
-            SinusoidalPosEmb(base_dim),
-            nn.Linear(base_dim, time_dim),
-            nn.GELU(),
-            nn.Linear(time_dim, time_dim),
-        )
+        self.inc  = ResBlock_kd(in_channels, base_dim, time_dim, k=5)
+        self.enc2 = ResBlock_kd(base_dim, base_dim * 2, time_dim, k=5)
+        self.bot1 = ResBlock_kd(base_dim * 2, base_dim * 4, time_dim, k=5)
+        self.bot2 = ResBlock_kd(base_dim * 4, base_dim * 2, time_dim, k=5)
+        self.dec1 = ResBlock_kd(base_dim * 4, base_dim * 2, time_dim, k=5)
+        self.dec2 = ResBlock_kd(base_dim * 3, base_dim, time_dim, k=5)
 
-        self.bot1 = ResBlock(base_dim * 2, base_dim * 1, time_dim)
-        self.bot2 = ResBlock(base_dim * 1, base_dim * 2, time_dim)
 
-class Unet_bottleneck2_2(SimpleUNet):
+class Unet_k7(SimpleUNet):                      # k7 en todo                             (3.13 M)
     def __init__(self, in_channels=18, out_channels=2, base_dim=64):
-        super().__init__(in_channels, out_channels, base_dim)
-
-        # Time Embedding
+        super().__init__(in_channels=in_channels, out_channels=out_channels, base_dim=base_dim)
         time_dim = base_dim * 4
-        self.time_mlp = nn.Sequential(
-            SinusoidalPosEmb(base_dim),
-            nn.Linear(base_dim, time_dim),
-            nn.GELU(),
-            nn.Linear(time_dim, time_dim),
-        )
-
-        self.bot1 = ResBlock(base_dim * 2, base_dim * 2, time_dim)
-        self.bot2 = ResBlock(base_dim * 2, base_dim * 2, time_dim)
+        self.inc  = ResBlock_kd(in_channels, base_dim, time_dim, k=7)
+        self.enc2 = ResBlock_kd(base_dim, base_dim * 2, time_dim, k=7)
+        self.bot1 = ResBlock_kd(base_dim * 2, base_dim * 4, time_dim, k=7)
+        self.bot2 = ResBlock_kd(base_dim * 4, base_dim * 2, time_dim, k=7)
+        self.dec1 = ResBlock_kd(base_dim * 4, base_dim * 2, time_dim, k=7)
+        self.dec2 = ResBlock_kd(base_dim * 3, base_dim, time_dim, k=7)
 
 
-
-
-class SimpleUNet(nn.Module):
+# =============================================================================
+# Dilatación
+# =============================================================================
+class unet_k3_k3d2_k3d2_bw4(SimpleUNet):                # C2: dil 2 solo en conv2, L/2 y L/4      (685 K)
     def __init__(self, in_channels=18, out_channels=2, base_dim=64):
-        super().__init__()
-        
-        # Time Embedding
+        super().__init__(in_channels=in_channels, out_channels=out_channels, base_dim=base_dim)
         time_dim = base_dim * 4
-        self.time_mlp = nn.Sequential( SinusoidalPosEmb(base_dim), nn.Linear(base_dim, time_dim), nn.GELU(), nn.Linear(time_dim, time_dim))
+        # inc y dec2 se heredan (k3, sin dilatar)
+        self.enc2 = ResBlock_kd(base_dim, base_dim * 2, time_dim, k=3, d=2)
+        self.bot1 = ResBlock_kd(base_dim * 2, base_dim * 4, time_dim, k=3, d=2)
+        self.bot2 = ResBlock_kd(base_dim * 4, base_dim * 2, time_dim, k=3, d=2)
+        self.dec1 = ResBlock_kd(base_dim * 4, base_dim * 2, time_dim, k=3, d=2)
 
-        # Encoder
-        self.inc = ResBlock(in_channels, base_dim, time_dim); self.down1 = nn.AvgPool2d(2)         
-        self.enc2 = ResBlock(base_dim, base_dim * 2, time_dim); self.down2 = nn.AvgPool2d(2)
 
-        # Bottleneck
-        self.bot1 = ResBlock(base_dim * 2, base_dim * 4, time_dim)
-        self.bot2 = ResBlock(base_dim * 4, base_dim * 2, time_dim)
+class unet_k3_k3dd2_k3dd2_bw4(SimpleUNet):                # dil 2 en conv1 y conv2, L/2 y L/4       (685 K, con)
+    def __init__(self, in_channels=18, out_channels=2, base_dim=64):
+        super().__init__(in_channels=in_channels, out_channels=out_channels, base_dim=base_dim)
+        time_dim = base_dim * 4
+        self.enc2 = ResBlock_kd(base_dim, base_dim * 2, time_dim, k=3, d=2, d1=2)
+        self.bot1 = ResBlock_kd(base_dim * 2, base_dim * 4, time_dim, k=3, d=2, d1=2)
+        self.bot2 = ResBlock_kd(base_dim * 4, base_dim * 2, time_dim, k=3, d=2, d1=2)
+        self.dec1 = ResBlock_kd(base_dim * 4, base_dim * 2, time_dim, k=3, d=2, d1=2)
 
-        # Decoder
-        
-        ## Symetric
-        self.up1 = nn.ConvTranspose2d(base_dim * 2, base_dim * 2, 2, stride=2)
-        self.dec1 = ResBlock(base_dim * 4, base_dim * 2, time_dim) # in 256, out 128
 
-        ## not symmetric - (ResBlock)  128 channels in the upsampling (base_dim * 2)
-        ## ResBlock takes 192 channels (128 up + 64 skip) and outputs 64
-        self.up2 = nn.ConvTranspose2d(base_dim * 2, base_dim * 2, 2, stride=2)
-        self.dec2 = ResBlock(base_dim * 3, base_dim, time_dim) 
-        
-        ## Salida: Logits (no softmax)
-        self.outc = nn.Conv2d(base_dim, out_channels, 1)
+class unet_k3_k3d2_k3d4_bw4(SimpleUNet):                 # C3: dil progresiva 1 / 2 / 4            (685 K, RF ≈ 119)
+    def __init__(self, in_channels=18, out_channels=2, base_dim=64):
+        super().__init__(in_channels=in_channels, out_channels=out_channels, base_dim=base_dim)
+        time_dim = base_dim * 4
+        self.enc2 = ResBlock_kd(base_dim, base_dim * 2, time_dim, k=3, d=2)
+        self.dec1 = ResBlock_kd(base_dim * 4, base_dim * 2, time_dim, k=3, d=2)
+        self.bot1 = ResBlock_kd(base_dim * 2, base_dim * 4, time_dim, k=3, d=4)
+        self.bot2 = ResBlock_kd(base_dim * 4, base_dim * 2, time_dim, k=3, d=4)
 
-    def forward(self, x, t):
-        ## x shape: [Batch, 18, L, L]
-        t_emb = self.time_mlp(t)
-        
-        x1 = self.inc(x, t_emb)      # [B, 64, L, L]
-        x2 = self.down1(x1)          # [B, 64, L/2, L/2]
-        x2 = self.enc2(x2, t_emb)    # [B, 128, L/2, L/2]
-        x3 = self.down2(x2)          # [B, 128, L/4, L/4]
-        
-        x3 = self.bot1(x3, t_emb)   # [B, 256, L/8, L/8]
-        x3 = self.bot2(x3, t_emb)    # [B, 128, L/4, L/4]
-        
-        x_up1 = self.up1(x3)         # [B, 128, L/2, L/2]
-        x_up1 = tr.cat([x_up1, x2], dim=1) # Concat: 128 + 128 = 256
-        x_up1 = self.dec1(x_up1, t_emb)       # [B, 128, L/2, L/2]
 
-        x_up2 = self.up2(x_up1)      # [B, 128, L, L] (no channel reduction)
-        x_up2 = tr.cat([x_up2, x1], dim=1) # Concat: 128 + 64 = 192
-        x_up2 = self.dec2(x_up2, t_emb)       # [B, 64, L, L] (ResBlock reduces channels)
-        
-        logits = self.outc(x_up2)    # [B, 2, L, L]
-        return logits
+# =============================================================================
+# Bottleneck
+# =============================================================================
+class unet_k3_k3_k3_bw1(SimpleUNet):           # bottleneck 2b -> b -> 2b                (411 K)
+    def __init__(self, in_channels=18, out_channels=2, base_dim=64):
+        super().__init__(in_channels=in_channels, out_channels=out_channels, base_dim=base_dim)
+        time_dim = base_dim * 4
+        self.bot1 = ResBlock_kd(base_dim * 2, base_dim * 1, time_dim)
+        self.bot2 = ResBlock_kd(base_dim * 1, base_dim * 2, time_dim)
+
+
+class unet_k3_k3_k3_bw2(SimpleUNet):           # bottleneck 2b -> 2b -> 2b               (476 K)
+    def __init__(self, in_channels=18, out_channels=2, base_dim=64):
+        super().__init__(in_channels=in_channels, out_channels=out_channels, base_dim=base_dim)
+        time_dim = base_dim * 4
+        self.bot1 = ResBlock_kd(base_dim * 2, base_dim * 2, time_dim)
+        self.bot2 = ResBlock_kd(base_dim * 2, base_dim * 2, time_dim)
+
+
+# =============================================================================
+# Combinaciones
+# =============================================================================
+class unet_k7_k5_k3d2_bw4(SimpleUNet):                 # C4: k7 / k5 / k3+dil2                   (1.21 M, RF ≈ 111)
+    def __init__(self, in_channels=18, out_channels=2, base_dim=64):
+        super().__init__(in_channels=in_channels, out_channels=out_channels, base_dim=base_dim)
+        time_dim = base_dim * 4
+        self.inc  = ResBlock_kd(in_channels, base_dim, time_dim, k=7)
+        self.dec2 = ResBlock_kd(base_dim * 3, base_dim, time_dim, k=7)
+        self.enc2 = ResBlock_kd(base_dim, base_dim * 2, time_dim, k=5)
+        self.dec1 = ResBlock_kd(base_dim * 4, base_dim * 2, time_dim, k=5)
+        self.bot1 = ResBlock_kd(base_dim * 2, base_dim * 4, time_dim, k=3, d=2)
+        self.bot2 = ResBlock_kd(base_dim * 4, base_dim * 2, time_dim, k=3, d=2)
+
+
+class unet_k7_k5_k3d2_bw2(SimpleUNet):            # C5: pirámide + bottleneck 2b             (998 K, RF ≈ 111)
+    def __init__(self, in_channels=18, out_channels=2, base_dim=64):
+        super().__init__(in_channels=in_channels, out_channels=out_channels, base_dim=base_dim)
+        time_dim = base_dim * 4
+        self.inc  = ResBlock_kd(in_channels, base_dim, time_dim, k=7)
+        self.dec2 = ResBlock_kd(base_dim * 3, base_dim, time_dim, k=7)
+        self.enc2 = ResBlock_kd(base_dim, base_dim * 2, time_dim, k=5)
+        self.dec1 = ResBlock_kd(base_dim * 4, base_dim * 2, time_dim, k=5)
+        self.bot1 = ResBlock_kd(base_dim * 2, base_dim * 2, time_dim, k=3, d=2)
+        self.bot2 = ResBlock_kd(base_dim * 2, base_dim * 2, time_dim, k=3, d=2)
+
+
+class unet_k5_k5d2_k3d4_bw2(SimpleUNet):                   # C6: k5 arriba, dil 2/4, bottleneck 2b     (862 K, RF ≈ 151)
+    def __init__(self, in_channels=18, out_channels=2, base_dim=64):
+        super().__init__(in_channels=in_channels, out_channels=out_channels, base_dim=base_dim)
+        time_dim = base_dim * 4
+        self.inc  = ResBlock_kd(in_channels, base_dim, time_dim, k=5)
+        self.dec2 = ResBlock_kd(base_dim * 3, base_dim, time_dim, k=5)
+        self.enc2 = ResBlock_kd(base_dim, base_dim * 2, time_dim, k=5, d=2)
+        self.dec1 = ResBlock_kd(base_dim * 4, base_dim * 2, time_dim, k=5, d=2)
+        self.bot1 = ResBlock_kd(base_dim * 2, base_dim * 2, time_dim, k=3, d=4)
+        self.bot2 = ResBlock_kd(base_dim * 2, base_dim * 2, time_dim, k=3, d=4)
+
+
+class unet_k5_k5_k5_bw2(SimpleUNet):                 # C7: k5 en todo + bottleneck 2b           (1.12 M, RF ≈ 119)
+    def __init__(self, in_channels=18, out_channels=2, base_dim=64):
+        super().__init__(in_channels=in_channels, out_channels=out_channels, base_dim=base_dim)
+        time_dim = base_dim * 4
+        self.inc  = ResBlock_kd(in_channels, base_dim, time_dim, k=5)
+        self.enc2 = ResBlock_kd(base_dim, base_dim * 2, time_dim, k=5)
+        self.bot1 = ResBlock_kd(base_dim * 2, base_dim * 2, time_dim, k=5)
+        self.bot2 = ResBlock_kd(base_dim * 2, base_dim * 2, time_dim, k=5)
+        self.dec1 = ResBlock_kd(base_dim * 4, base_dim * 2, time_dim, k=5)
+        self.dec2 = ResBlock_kd(base_dim * 3, base_dim, time_dim, k=5)

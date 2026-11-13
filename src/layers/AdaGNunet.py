@@ -65,7 +65,7 @@ class AdaGN1_UNet(SimpleUNet):
         in_channels=18: 16 (Pair Rep) + 2 (Noisy One-Hot Contact Map)
         out_channels=2: Logits: 0 (no-contact), 1 (contact)
         """
-        super().__init__(self, in_channels=18, out_channels=2, base_dim=64)
+        super().__init__(in_channels=in_channels, out_channels=out_channels, base_dim=base_dim)
         
         # Time Embedding
         time_dim = base_dim * 4
@@ -90,7 +90,7 @@ class AdaGN2_UNet(SimpleUNet):
         in_channels=18: 16 (Pair Rep) + 2 (Noisy One-Hot Contact Map)
         out_channels=2: Logits: 0 (no-contact), 1 (contact)
         """
-        super().__init__(self, in_channels=18, out_channels=2, base_dim=64)
+        super().__init__(in_channels=in_channels, out_channels=out_channels, base_dim=base_dim)
         
         # Time Embedding
         time_dim = base_dim * 4
