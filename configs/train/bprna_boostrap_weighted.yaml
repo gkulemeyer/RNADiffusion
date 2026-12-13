@@ -1,0 +1,21 @@
+experiment:
+  name: ""
+  note: "bpRNA simfold training config"
+  seed: 42
+
+data:
+  base_path: "data/bpRNA/bpRNA.csv"
+  partition_path:  "data/bpRNA/boostrap/bpRNA_similars_splits_less_than_512_{partition}-fold.csv"
+  partition_scheme: "simfold"
+  fold: 0 
+
+model:
+  evaluate: true
+  load_pretrained: false
+  pretrained_path: "path/to/pretrained/model.ckptS"
+  timesteps: 10
+  type: weighted # weighted | none
+  model_kwargs:
+    balance_bp: class # class | linear_convex |none
+    w: 0.02 
+    lambda_valid: 1.0 

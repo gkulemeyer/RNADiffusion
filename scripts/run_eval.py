@@ -29,7 +29,8 @@ from src.run_io import RunIO
 # setup
 # ------------------------------------------------------------
 # glob(s) relative to repo root; each match is a run dir containing train/config.yaml
-RUN_GLOBS = ["logs/ArchiveII_simfold_weighted_adagn1_k5_unet/sim*/*/t10"]
+RUN_GLOBS = [f"logs/ArchiveII_simfold_weighted_adagn1_k5_unet/sim*/{i}/t10"
+                for i in range(0, 1)]
 PARTITION = "valid"
 EVAL_DIRNAME = "eval_valid"
 EVAL_BEST = False
