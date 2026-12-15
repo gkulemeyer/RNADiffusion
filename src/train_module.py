@@ -4,6 +4,7 @@ from lightning.pytorch.callbacks import Callback
 
 from src.metrics import contact_f1
 from src.model import build_model
+from src.io import load_model_weights
 
 
 class RNADiffusionModule(L.LightningModule):
@@ -14,14 +15,6 @@ class RNADiffusionModule(L.LightningModule):
         self.learning_rate = config["training"]["lr"]
         self.save_hyperparameters(config) 
         
-        if config["model"]["load_pretrained"]:
-            pretrained_path = config["model"]["pretrained_path"]
-            print(f"[INFO] loading pretrained model from {pretrained_path}")
-            checkpoint = tr.load(pretrained_path, map_location="cpu")
-            if "state_dict" not in checkpoint:
-                raise ValueError(f"Expected a Lightning .ckpt file, got: {pretrained_path}")
-            self.model.load_state_dict(checkpoint["state_dict"], strict=False)
-
     def _compute_loss(self, batch):
         return self.model._train_loss(
             batch["contact_oh"],
@@ -74,12 +67,9 @@ class TestMetricsCollector(Callback):
 
 
 def load_rna_module_checkpoint(config, checkpoint_path, eval_mode=True):
-    checkpoint = tr.load(checkpoint_path, map_location="cpu")
-    if "state_dict" not in checkpoint:
-        raise ValueError(f"Expected a Lightning .ckpt file, got: {checkpoint_path}")
+    module = RNADiffusionModule(config) 
+    load_model_weights(module.model, checkpoint_path)
 
-    module = RNADiffusionModule(config)
-    module.load_state_dict(checkpoint["state_dict"])
     if eval_mode:
         module.eval()
     return module

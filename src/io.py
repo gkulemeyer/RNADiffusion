@@ -50,30 +50,31 @@ def configure_logger(log_file, logger_name="rnadiffusion", level=logging.INFO):
 def build_loggers(config, experiment_dir):
     return [CSVLogger(save_dir=experiment_dir, name="lightning", version="")]
 
+def load_model_weights(model, checkpoint_path):
+    checkpoint = tr.load(checkpoint_path, map_location="cpu", weights_only=True)
 
-def load_model_checkpoint(config, checkpoint_path, eval_mode=True):
-    checkpoint = tr.load(checkpoint_path, map_location="cpu")
     if "state_dict" not in checkpoint:
         raise ValueError(f"Expected a Lightning .ckpt file, got: {checkpoint_path}")
 
-    state_dict = checkpoint["state_dict"]
-    cleaned_state_dict = {}
-    for key, value in state_dict.items():
-        if key.startswith("model."):
-            cleaned_state_dict[key[len("model."):]] = value
-        else:
-            cleaned_state_dict[key] = value
+    state_dict = {
+        key.removeprefix("model."): value
+        for key, value in checkpoint["state_dict"].items()
+    }
 
+    model.load_state_dict(state_dict, strict=True)
+
+
+def load_model_checkpoint(config, checkpoint_path, eval_mode=True):
     model = build_model(config)
-    model.load_state_dict(cleaned_state_dict)
+    load_model_weights(model, checkpoint_path)
 
     device = tr.device("cuda" if tr.cuda.is_available() else "cpu")
     model.to(device)
+
     if eval_mode:
         model.eval()
+
     return model
-
-
 
 def load_samples_metadata(samples_dir):
     metadata_path = Path(samples_dir) / "samples_metadata.yaml"

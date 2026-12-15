@@ -35,6 +35,7 @@ from src.io import (
     configure_logger,
     handle_metrics,
     load_model_checkpoint,
+    load_model_weights,
     write_ensemble_metadata,
     write_samples_metadata,
 )
@@ -88,6 +89,12 @@ def train(config, run, logger, resume=None):
 
     data = RNADataModule(config)
     model = RNADiffusionModule(config)
+
+    if resume is None and config["model"].get("load_pretrained", False):
+        pretrained_path = config["model"]["pretrained_path"]
+        logger.info("Loading pretrained weights from %s", pretrained_path)
+        load_model_weights(model.model, pretrained_path)
+
     loggers = build_loggers(config, run.train_dir)
 
     best_ckpt_cb = ModelCheckpoint(
