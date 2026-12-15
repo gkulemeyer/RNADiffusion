@@ -185,8 +185,7 @@ class SeqDataset(Dataset):
 
         contact = bp2matrix(length, self.base_pairs[index])
         contact_oh = F.one_hot(contact.long(), num_classes=2).float().permute(2, 0, 1)
-        embedding = self.embedding.seq2emb(sequence)
-        conditioning = self.embedding.outer_emb(embedding)
+        embedding = self.embedding.seq2emb(sequence) 
 
         return {
             "id": seq_id,
@@ -238,7 +237,6 @@ def pad_batch(batch):
     # Ceil max length to a multiple of 4 to keep downsampling valid.
     max_len = math.ceil(raw_max_len / 4) * 4 
     embedding_pad = tr.zeros((len(batch), batch[0]["embedding"].shape[0], max_len)) 
-    conditioning_pad = tr.zeros((len(batch), batch[0]["conditioning"].shape[0], max_len, max_len))# mask (B, 1, L, L)
     mask_pad = tr.zeros((len(batch), 1, max_len, max_len), dtype=tr.bool)
 
     if batch[0]["contact"] is None:
@@ -254,8 +252,9 @@ def pad_batch(batch):
 
         mask_pad[k, :, :L[k], :L[k]] = True
         if contact_pad is not None:
-            contact_pad[k, : L[k], : L[k]] = batch[k]["contact"] 
-
+            contact_pad[k, :L[k], :L[k]] = batch[k]["contact"]
+            contact_oh_pad[k, :, :L[k], :L[k]] = batch[k]["contact_oh"]
+            
     out_batch = {"id": [b["id"] for b in batch],
                  "sequence": [b["sequence"] for b in batch],
                  "length": L,
