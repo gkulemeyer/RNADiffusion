@@ -47,13 +47,12 @@ def test_resume_uses_last_checkpoint_and_current_config(tmp_path, monkeypatch):
     assert calls["trained"]["training"]["max_epochs"] == 8
     assert calls["resume"] == run.last_ckpt_path
 
-
 def test_complete_training_is_skipped_but_best_is_evaluated(tmp_path, monkeypatch):
     run = RunIO(tmp_path / "run")
     save_ckpt(run.last_ckpt_path, epoch=9)
+    save_ckpt(run.best_ckpt_path, epoch=7)  # Agregar
     config = make_config(epochs=10, evaluate=True)
     calls = []
-
     monkeypatch.setattr("src.run_loop.prepare_run", lambda config, run: object())
     monkeypatch.setattr(
         "src.run_loop.train",

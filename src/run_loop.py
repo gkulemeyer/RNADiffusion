@@ -69,6 +69,16 @@ def run_training_and_evaluation(
 ):
     config = copy.deepcopy(config)
     run = RunIO(job_dir)
+
+    resume_checkpoint = run.last_checkpoint() if resume else None
+
+    if resume_checkpoint is None and any(run.checkpoint_dir.rglob("*.ckpt")):
+        raise FileExistsError(f"Existing checkpoints in {run.root}")
+
+    completed_epochs = (
+        run.completed_epoch_count(config) if resume_checkpoint else 0
+    )
+
     logger = prepare_run(config, run)
 
     resume_checkpoint = run.last_checkpoint() if resume else None

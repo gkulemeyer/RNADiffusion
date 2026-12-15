@@ -116,13 +116,13 @@ def train(config, run, logger, resume=None):
         auto_insert_metric_name=False,
     )
     last_ckpt_cb = ModelCheckpoint(
-    dirpath=run.checkpoint_dir,
-    save_top_k=0,
-    save_last=True,
-    every_n_epochs=0,
-    save_on_train_epoch_end=True,
-    enable_version_counter=False,
-)
+        dirpath=run.checkpoint_dir,
+        save_top_k=0,
+        save_last=True,
+        every_n_epochs=0,
+        save_on_train_epoch_end=True,
+        enable_version_counter=False,
+    )
     timer = TimingCallback(logger)
     
  
@@ -134,12 +134,7 @@ def train(config, run, logger, resume=None):
         accumulate_grad_batches=train_cfg["accumulate_grad_batches"],
         check_val_every_n_epoch=int(train_cfg["check_val_every_n_epoch"]),
         logger=loggers,
-        callbacks=[
-                    best_ckpt_cb,
-                    periodic_ckpt_cb,
-                    last_ckpt_cb,
-                    timer,
-                ],
+        callbacks=[ best_ckpt_cb, periodic_ckpt_cb, last_ckpt_cb, timer],
         log_every_n_steps=log_cfg["log_every_n_steps"],
     )
 

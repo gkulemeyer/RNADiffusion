@@ -56,13 +56,32 @@ class RunIO:
     def last_checkpoint(self):
         return self.last_ckpt_path if self.last_ckpt_path.exists() else None
 
-    def completed_epoch_count(self):
+    def completed_epoch_count(self, config=None):
         path = self.last_checkpoint()
         if path is None:
             return 0
 
         state = tr.load(path, map_location="cpu", weights_only=True)
 
+        # Check compatibility when resuming
+        if config is not None:
+            saved = state["hyper_parameters"]
+
+            ignore = {"evaluate", "load_pretrained", "pretrained_path"}
+
+            old_model = {k: v for k, v in saved["model"].items() if k not in ignore}
+            new_model = {k: v for k, v in config["model"].items() if k not in ignore}
+
+            if old_model != new_model:
+                raise ValueError("Model configuration has changed")
+
+            if saved["data"] != config["data"]:
+                raise ValueError("Data configuration has changed")
+
+            if saved["experiment"]["seed"] != config["experiment"]["seed"]:
+                raise ValueError("Experiment seed has changed")
+
+        # Completed epochs
         loop = state.get("loops", {}).get("fit_loop", {})
         total = loop.get("epoch_progress", {}).get("total", {})
 
