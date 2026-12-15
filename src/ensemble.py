@@ -170,6 +170,7 @@ def save_ensemble_samples(model, loader, output_dir, sample_seeds, threshold):
             tr.save(
                 {
                     "id": batch_ids[batch_idx],
+                    "encoding": "packbits",
                     "raw_samples":  _pack_map(raw_samples[pend_idx, :, :l, :l]),
                     "processed_samples": _pack_map(processed_samples[pend_idx, :, :l, :l]),
                     "target": _pack_map(target),
