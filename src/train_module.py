@@ -35,7 +35,7 @@ class RNADiffusionModule(L.LightningModule):
             batch["contact_oh"],
             lengths=batch["length"],
             reduce=False,
-        ).mean()a
+        ).mean()
         return loss, f1_score
 
     def training_step(self, batch, _batch_idx):
