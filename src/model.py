@@ -2,7 +2,7 @@ from src.diffusion import DiffusionModel
 from src.diffusion_extended import DiffusionModelWithLoss
 from src.layers.simpleunet import SimpleUNet
 from src.layers.symmetric_unet import SymmetricUNet
-from src.layers.symmetric_ResNetunet import SymmetricResNetUNet_Hard, SymmetricResNetUNet_Soft
+from src.layers.adagn_unet import AdaGN1_k5_UNet, unet_k5_2bot_v3
 
 MODEL_REGISTRY = {
     "base": DiffusionModel,
@@ -11,8 +11,8 @@ MODEL_REGISTRY = {
 DIFFUSER_REGISTRY = {
     "simple_unet": SimpleUNet,
     "symmetric_unet": SymmetricUNet,
-    "symmetric_resnet_unet_soft": SymmetricResNetUNet_Soft,
-    "symmetric_resnet_unet_hard": SymmetricResNetUNet_Hard,
+    "adagn1_k5_unet": AdaGN1_k5_UNet,
+    "unet_k5_2bot_v3": unet_k5_2bot_v3,
 }
 
 def build_model(config):
