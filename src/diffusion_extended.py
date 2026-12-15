@@ -32,17 +32,17 @@ class DiffusionModelWithLoss(DiffusionModel):
             L =  self.w * 1.84 * lengths
             return L / (1 + L), 1 / (1 + L)
 
-    def valid_pair_mask(self, conditioning): 
+    def valid_pair_mask(self, conditioning):
         L = conditioning.shape[-1]
-        val_gu = conditioning[:, [11, 14], ...].sum(dim=1).bool()
-        val_gc = conditioning[:, [6, 9], ...].sum(dim=1).bool()
-        val_au = conditioning[:, [3, 12], ...].sum(dim=1).bool()
-        valid  = val_au | val_gc | val_gu        
-        canonical = ~ tr.eye(L, device=conditioning.device, dtype=tr.bool)
-        for i in range(3):
-            canonical[i+ tr.arange(L-i),    tr.arange(L-i)] = False
-            canonical[   tr.arange(L-i), i+ tr.arange(L-i)] = False  
-        return  valid & canonical 
+
+        val_gu = (conditioning[:, 11] + conditioning[:, 14]).bool()
+        val_gc = (conditioning[:, 6] + conditioning[:, 9]).bool()
+        val_au = (conditioning[:, 3] + conditioning[:, 12]).bool()
+
+        idx = tr.arange(L, device=conditioning.device)
+        separated = (idx[:, None] - idx[None, :]).abs() >= 4
+
+        return (val_gu | val_gc | val_au) & separated
         
     def kl_prior(self, x0_oh, lengths=None):
         eps = 1e-8
@@ -110,8 +110,7 @@ class DiffusionModelWithLoss(DiffusionModel):
 
         kl_pos = (kl_pixelwise * contact).sum(dim=(-1, -2)) / (pos_den + eps)
         kl_neg = (kl_pixelwise * not_contact).sum(dim=(-1, -2)) / (neg_den + eps)
-        self.kl_pos, self.kl_neg = kl_pos.detach().mean().item(), kl_neg.detach().mean().item()
-
+    
         w_pos, w_neg = self.class_weights(lengths)
         L_pos = w_pos * kl_pos
         L_neg = w_neg * kl_neg  

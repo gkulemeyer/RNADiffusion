@@ -84,20 +84,34 @@ class DiffusionModel(nn.Module):
         valid_2d = valid_1d[:, :, None] & valid_1d[:, None, :]
         return valid_2d.unsqueeze(1)
 
+    # def _prepare_backbone_inputs(self, xt_input, condition, lengths=None):
+    #     xt_input = self.x_to_one_hot(xt_input, False)
+    #     if lengths is None:
+    #         return xt_input, condition
+
+    #     mask = self._lengths_to_mask(lengths, xt_input.shape[-1], device=xt_input.device)
+    #     xt_fill = tr.zeros_like(xt_input) # [B, C, H, W]
+    #     xt_fill[:, 0, :, :] = 1.0
+    #     valid_xt = mask.expand_as(xt_input)
+    #     valid_cond = mask.expand_as(condition)
+
+    #     xt_backbone = tr.where(valid_xt, xt_input, xt_fill)
+    #     cond_backbone = tr.where(valid_cond, condition, tr.zeros_like(condition))
+    #     return xt_backbone, cond_backbone
+
     def _prepare_backbone_inputs(self, xt_input, condition, lengths=None):
+
+        if lengths is not None:
+            mask = self._lengths_to_mask(
+                lengths, xt_input.shape[-1], device=xt_input.device
+            )
+
+            xt_input = xt_input.masked_fill(~mask[:, 0], 0)
+            condition = condition.masked_fill(~mask, 0)
+
         xt_input = self.x_to_one_hot(xt_input, False)
-        if lengths is None:
-            return xt_input, condition
 
-        mask = self._lengths_to_mask(lengths, xt_input.shape[-1], device=xt_input.device)
-        xt_fill = tr.zeros_like(xt_input) # [B, C, H, W]
-        xt_fill[:, 0, :, :] = 1.0
-        valid_xt = mask.expand_as(xt_input)
-        valid_cond = mask.expand_as(condition)
-
-        xt_backbone = tr.where(valid_xt, xt_input, xt_fill)
-        cond_backbone = tr.where(valid_cond, condition, tr.zeros_like(condition))
-        return xt_backbone, cond_backbone
+        return xt_input, condition
     
     def _gumbel_sample(self, logits, dim=1):
         uniform = tr.rand_like(logits)
@@ -223,36 +237,49 @@ class DiffusionModel(nn.Module):
         return self.sample_from_probs(qxt_probs, lengths=lengths)
 
     @tr.no_grad()
-    def p_sample(self, xt, t, condition, lengths=None, return_logits=False):
-        # Get posterior probabilities [B, 2, L, L] considering the mask 
-        if return_logits:
-            posterior_probs, logits = self.pred_p_xt_1_from_xt(xt, t, condition, lengths=lengths, return_logits=True)
-        else:   
-            posterior_probs = self.pred_p_xt_1_from_xt(xt, t, condition, lengths=lengths)
+    def p_sample(self, xt, t, condition, lengths=None,
+                 return_logits=False, *, inputs_masked=False):
 
-        # Sample from the predicted distribution considering the mask
-        out = self.sample_from_probs(posterior_probs, lengths=lengths)
+        posterior, logits = self.pred_p_xt_1_from_xt(
+            xt, t, condition,
+            lengths=None if inputs_masked else lengths,
+            return_logits=True,
+        )
 
-        if return_logits:
-            return out, logits
+        out = self.sample_from_probs(posterior, lengths=lengths)
 
-        return out
+        return (out, logits) if return_logits else out
 
 
     @tr.no_grad()
     def p_sample_loop(self, shape, condition, lengths=None, return_logits=False):
-        """Sample an image from pure noise."""
         batch_size = shape[0]
         device = self.alphas.device
-        # start from pure noise (uniform distribution)
-        xt = tr.randint(0, self.num_classes, shape, device=device).long()
 
-        for t in reversed(range(0, self.time_steps)):
+        # Start from uniform noise
+        xt = tr.randint(0, self.num_classes, shape, device=device)
+
+        # Apply padding once
+        if lengths is not None:
+            mask = self._lengths_to_mask(lengths, shape[-1], device)
+
+            xt.masked_fill_(~mask[:, 0], 0)
+            condition = condition.masked_fill(~mask, 0)
+
+            if tr.is_tensor(lengths):
+                lengths = lengths.tolist()
+
+        # Reverse diffusion
+        for t in reversed(range(self.time_steps)):
             t_batch = tr.full((batch_size,), t, device=device, dtype=tr.long)
-            if return_logits and t == 0:
-                xt, logits = self.p_sample(xt, t_batch, condition, lengths=lengths, return_logits=True)
-                return xt, logits
-            xt = self.p_sample(xt, t_batch, condition, lengths=lengths)
+
+            xt = self.p_sample(
+                xt, t_batch, condition,
+                lengths=lengths,
+                return_logits=return_logits and t == 0,
+                inputs_masked=True,
+            )
+
         return xt
 
     
