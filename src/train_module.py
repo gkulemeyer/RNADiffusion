@@ -2,7 +2,7 @@ import lightning as L
 import torch as tr
 from lightning.pytorch.callbacks import Callback
 
-from src.metrics import contact_f1
+from src.metrics import contact_f1_gpu
 from src.model import build_model
 from src.io import load_model_weights
 from src.embeddings import OneHotEmbedding
@@ -26,11 +26,11 @@ class RNADiffusionModule(L.LightningModule):
     def _evaluate_batch(self, batch):
         loss = self._compute_loss(batch)
         predictions = self.model.sample(batch["conditioning"], lengths=batch["length"])
-        f1_score = contact_f1(
+        f1_score = contact_f1_gpu(
             predictions,
             batch["contact_oh"],
             lengths=batch["length"],
-            reduce=True,
+            reduce=False,
         )
         return loss, f1_score
 
