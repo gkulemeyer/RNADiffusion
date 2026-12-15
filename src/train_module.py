@@ -15,27 +15,31 @@ class RNADiffusionModule(L.LightningModule):
         self.model = build_model(config)
         self.learning_rate = config["training"]["lr"]
         self.save_hyperparameters(config) 
+    
+    def _conditioning(self, batch):
+        return OneHotEmbedding.outer_emb(batch["embedding"])
         
-    def _compute_loss(self, batch):
+    def _compute_loss(self, batch, cond):
         return self.model._train_loss(
             batch["contact_oh"],
-            batch["conditioning"],
+            cond,
             lengths=batch["length"],
         )
 
     def _evaluate_batch(self, batch):
-        loss = self._compute_loss(batch)
-        predictions = self.model.sample(batch["conditioning"], lengths=batch["length"])
+        cond = self._conditioning(batch)
+        loss = self._compute_loss(batch, cond)
+        predictions = self.model.sample(cond, lengths=batch["length"])
         f1_score = contact_f1_gpu(
             predictions,
             batch["contact_oh"],
             lengths=batch["length"],
             reduce=False,
-        ).mean()
+        ).mean()a
         return loss, f1_score
 
     def training_step(self, batch, _batch_idx):
-        loss = self._compute_loss(batch)
+        loss = self._compute_loss(batch, self._conditioning(batch))
         self.log("train_loss", loss, on_step=False, on_epoch=True, prog_bar=True)
         return loss
 
@@ -50,10 +54,7 @@ class RNADiffusionModule(L.LightningModule):
         self.log("test_loss", loss, on_step=False, on_epoch=True)
         self.log("test_f1", f1_score, on_step=False, on_epoch=True)
         return {"test_loss": loss, "test_f1": f1_score}
-    
-    def on_after_batch_transfer(self, batch, dataloader_idx):
-        batch["conditioning"] = OneHotEmbedding.outer_emb(batch["embedding"])
-        return batch
+
     
     def configure_optimizers(self):
         return tr.optim.Adam(self.model.parameters(), lr=self.learning_rate)
