@@ -347,6 +347,18 @@ class DiffusionModel(nn.Module):
         else:
             raise ValueError
 
+    @tr.no_grad()
+    def _update_lt_history(self, t, loss_t):
+        Lt2 = loss_t.to(self.Lt_history).pow(2)
+        Lt2_prev = self.Lt_history.gather(dim=0, index=t)
+        new_Lt_history = 0.1 * Lt2 + 0.9 * Lt2_prev
+
+        self.Lt_history.scatter_reduce_(
+            dim=0, index=t, src=new_Lt_history,
+            reduce="mean", include_self=False
+        )
+        self.Lt_count.scatter_add_(dim=0, index=t, src=tr.ones_like(Lt2))
+
     def vb_stochastic(self, x0_oh, condition, lengths=None):
         
         batch_size = x0_oh.shape[0]
@@ -361,11 +373,8 @@ class DiffusionModel(nn.Module):
             # Upweigh loss term of the kl
             vb_loss = loss_t / pt + kl_prior
 
-            Lt2 = loss_t.pow(2)
-            Lt2_prev = self.Lt_history.gather(dim=0, index=t)
-            new_Lt_history = (0.1 * Lt2 + 0.9 * Lt2_prev).detach()
-            self.Lt_history.scatter_(dim=0, index=t, src=new_Lt_history)
-            self.Lt_count.scatter_add_(dim=0, index=t, src=tr.ones_like(Lt2))
+            if self.training:
+                self._update_lt_history(t, loss_t)
 
             return vb_loss.mean()
 
