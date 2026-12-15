@@ -86,13 +86,21 @@ def run_training_and_evaluation(
                 run,
                 retry_on_oom=retry_on_oom,
             )
+
+        checkpoint = run.best_ckpt_path
+        output_dir = run.best_eval_dir
+
+        if not checkpoint.exists() and run.last_ckpt_path.exists():
+            checkpoint = run.last_ckpt_path
+            output_dir = run.root / "eval" / "last"
+
         _evaluate(
             config,
-            run.best_ckpt_path,
-            run.best_eval_dir,
+            checkpoint,
+            output_dir,
             retry_on_oom,
             keep_samples,
         )
 
     print(f"[DONE] {run.root}")
-    return run.root
+    return run.root 

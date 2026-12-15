@@ -115,6 +115,14 @@ def train(config, run, logger, resume=None):
         every_n_epochs=validation_interval,
         auto_insert_metric_name=False,
     )
+    last_ckpt_cb = ModelCheckpoint(
+    dirpath=run.checkpoint_dir,
+    save_top_k=0,
+    save_last=True,
+    every_n_epochs=0,
+    save_on_train_epoch_end=True,
+    enable_version_counter=False,
+)
     timer = TimingCallback(logger)
     
  
@@ -126,22 +134,26 @@ def train(config, run, logger, resume=None):
         accumulate_grad_batches=train_cfg["accumulate_grad_batches"],
         check_val_every_n_epoch=int(train_cfg["check_val_every_n_epoch"]),
         logger=loggers,
-        callbacks=[best_ckpt_cb, periodic_ckpt_cb, timer],
+        callbacks=[
+                    best_ckpt_cb,
+                    periodic_ckpt_cb,
+                    last_ckpt_cb,
+                    timer,
+                ],
         log_every_n_steps=log_cfg["log_every_n_steps"],
     )
-    trainer.fit(model, datamodule=data, ckpt_path=resume) 
 
-    last_ckpt_path = run.last_ckpt_path
-    last_ckpt_path.parent.mkdir(parents=True, exist_ok=True)
-    trainer.save_checkpoint(last_ckpt_path)
+    trainer.fit(model, datamodule=data, ckpt_path=resume)
 
     handle_metrics(loggers, run.metrics_path, resume=resume is not None)
 
-    ckpt = best_ckpt_cb.best_model_path or str(last_ckpt_path)
+    ckpt = best_ckpt_cb.best_model_path or last_ckpt_cb.last_model_path
+
     if not ckpt:
         raise RuntimeError("No checkpoint produced")
 
     logger.info("Training done. Checkpoint: %s", ckpt)
+
     return ckpt
 
 

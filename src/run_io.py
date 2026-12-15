@@ -56,13 +56,28 @@ class RunIO:
     def last_checkpoint(self):
         return self.last_ckpt_path if self.last_ckpt_path.exists() else None
 
-    def last_completed_epoch(self):
-        checkpoint = self.last_checkpoint()
-        return self.checkpoint_epoch(checkpoint) if checkpoint else None
-
     def completed_epoch_count(self):
-        epoch = self.last_completed_epoch()
-        return epoch + 1 if epoch is not None else 0
+        path = self.last_checkpoint()
+        if path is None:
+            return 0
+
+        state = tr.load(path, map_location="cpu", weights_only=True)
+
+        loop = state.get("loops", {}).get("fit_loop", {})
+        total = loop.get("epoch_progress", {}).get("total", {})
+
+        if "processed" in total:
+            return int(total["processed"])
+
+        if "completed" in total:
+            return int(total["completed"])
+
+        return int(state["epoch"]) + 1
+
+
+    def last_completed_epoch(self):
+        count = self.completed_epoch_count()
+        return count - 1 if count else None 
 
     @staticmethod
     def checkpoint_epoch(path):
