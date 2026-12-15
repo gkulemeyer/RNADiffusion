@@ -10,14 +10,15 @@ from src.run_loop import evaluate_periodic_checkpoints, run_training_and_evaluat
 
 def save_ckpt(path: Path, epoch: int):
     path.parent.mkdir(parents=True, exist_ok=True)
-    torch.save({"epoch": epoch}, path)
+    torch.save({"epoch": epoch, "hyper_parameters": make_config()}, path)
 
 
 def make_config(epochs=10, batch_size=8, evaluate=False):
     return {
-        "experiment": {"name": "current"},
+        "experiment": {"name": "current",  "seed": 42},
         "model": {"evaluate": evaluate},
         "training": {"max_epochs": epochs, "batch_size": batch_size},
+        "data": {"fold": 0},
     }
 
 
@@ -70,22 +71,13 @@ def test_complete_training_is_skipped_but_best_is_evaluated(tmp_path, monkeypatc
         ((config, run.best_ckpt_path, run.best_eval_dir), {"keep_samples": False})
     ]
 
-
-def test_resume_false_trains_from_scratch_in_same_run(tmp_path, monkeypatch):
+def test_resume_false_rejects_existing_run(tmp_path):
     run = RunIO(tmp_path / "run")
     save_ckpt(run.last_ckpt_path, epoch=9)
-    calls = []
 
-    monkeypatch.setattr("src.run_loop.prepare_run", lambda config, run: object())
-    monkeypatch.setattr(
-        "src.run_loop.train",
-        lambda config, run, logger, resume=None: calls.append(resume),
-    )
-
-    run_training_and_evaluation(make_config(), run.root, resume=False)
-
-    assert calls == [None]
-    assert not list(run.root.glob("attempt_*"))
+    with pytest.raises(FileExistsError):
+        run_training_and_evaluation(make_config(), run.root, resume=False)
+ 
 
 
 def test_training_oom_retries_once_with_batch_size_one(tmp_path, monkeypatch):
