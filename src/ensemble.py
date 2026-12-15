@@ -12,11 +12,24 @@ from src.data import mat2bp
 from src.embeddings import OneHotEmbedding
 from src.metrics import contact_f1_gpu
 
+def _pack_map(x):
+    return tr.from_numpy(np.packbits(x.numpy(), axis=-1))
+
+
+def _unpack_map(x, length):
+    bits = np.unpackbits(x.numpy(), axis=-1, count=length)
+    return tr.from_numpy(bits).to(tr.int8)
 
 class SequenceEnsemble:
     def __init__(self, data_path):
         self.path = Path(data_path)
         self.data = tr.load(self.path, map_location="cpu")
+
+        if self.data.get("encoding") == "packbits":
+            length = int(self.data["length"])
+            for key in ("raw_samples", "processed_samples", "target"):
+                self.data[key] = _unpack_map(self.data[key], length)
+            del self.data["encoding"]
 
         self.raw_samples = (
             self.data["raw_samples"]
@@ -75,19 +88,25 @@ def process_sample(raw_sample, logits, threshold=0.1):
     valid = (raw_sample[i, j] > 0) & (scores >= threshold)
     i, j, scores = i[valid], j[valid], scores[valid]
     order = scores.argsort(descending=True)
+    candidates = tr.stack((i[order], j[order]), dim=1).tolist()
+
+    used = set()
+    left_indices = []
+    right_indices = []
+
+    for left, right in candidates:
+        if left in used or right in used:
+            continue
+        used.update((left, right))
+        left_indices.append(left)
+        right_indices.append(right)
 
     processed_sample = tr.zeros_like(raw_sample)
-    used = set()
-    for index in order.tolist():
-        left = i[index].item()
-        right = j[index].item()
-        if left not in used and right not in used:
-            processed_sample[left, right] = 1
-            processed_sample[right, left] = 1
-            used.update((left, right))
+    if left_indices:
+        processed_sample[left_indices, right_indices] = 1
+        processed_sample[right_indices, left_indices] = 1
 
     return processed_sample
-
 
 def _generate_ensemble_batch( model, conditioning, lengths, sample_seeds, threshold):
     lengths = tr.as_tensor(lengths, dtype=tr.long, device=conditioning.device)
@@ -151,9 +170,9 @@ def save_ensemble_samples(model, loader, output_dir, sample_seeds, threshold):
             tr.save(
                 {
                     "id": batch_ids[batch_idx],
-                    "raw_samples": raw_samples[pend_idx, :, :l, :l],
-                    "processed_samples": processed_samples[pend_idx, :, :l, :l],
-                    "target": target,
+                    "raw_samples":  _pack_map(raw_samples[pend_idx, :, :l, :l]),
+                    "processed_samples": _pack_map(processed_samples[pend_idx, :, :l, :l]),
+                    "target": _pack_map(target),
                     "length": l,
                     "sample_seeds": sample_seeds,
                 },
