@@ -9,6 +9,7 @@ import torch as tr
 from tqdm import tqdm
 
 from src.data import mat2bp
+from src.embeddings import OneHotEmbedding
 from src.metrics import contact_f1_gpu
 
 
@@ -131,8 +132,8 @@ def save_ensemble_samples(model, loader, output_dir, sample_seeds, threshold):
         pending_indices = [idx for idx, path in enumerate(save_paths) if not path.exists()]
         if not pending_indices:
             continue
-
-        conditioning = batch["conditioning"][pending_indices].to(device)
+        embedding = batch["embedding"][pending_indices].to(device)
+        conditioning = OneHotEmbedding.outer_emb(embedding)
         pend_lengths = [batch["length"][index] for index in pending_indices]
         lengths = tr.as_tensor(pend_lengths, dtype=tr.long, device=device)
         raw_samples, processed_samples = _generate_ensemble_batch(

@@ -192,8 +192,7 @@ class SeqDataset(Dataset):
             "id": seq_id,
             "sequence": sequence,
             "length": length,
-            "embedding": embedding,
-            "conditioning": conditioning,
+            "embedding": embedding, 
             "contact": contact,
             "contact_oh": contact_oh,
         }
@@ -251,19 +250,16 @@ def pad_batch(batch):
         contact_oh_pad[:, 0, :, :] = 1  # default to no contact
 
     for k in range(len(batch)):
-        embedding_pad[k, :, : L[k]] = batch[k]["embedding"]
-        conditioning_pad[k, :, : L[k], : L[k]] = batch[k]["conditioning"]
+        embedding_pad[k, :, : L[k]] = batch[k]["embedding"] 
 
         mask_pad[k, :, :L[k], :L[k]] = True
         if contact_pad is not None:
-            contact_pad[k, : L[k], : L[k]] = batch[k]["contact"]
-            contact_oh_pad[k, :, : L[k], : L[k]] = batch[k]["contact_oh"]
+            contact_pad[k, : L[k], : L[k]] = batch[k]["contact"] 
 
     out_batch = {"id": [b["id"] for b in batch],
                  "sequence": [b["sequence"] for b in batch],
                  "length": L,
-                 "embedding": embedding_pad,
-                 "conditioning": conditioning_pad,
+                 "embedding": embedding_pad, 
                  "contact": contact_pad,
                  "contact_oh": contact_oh_pad,
                  "mask": mask_pad}

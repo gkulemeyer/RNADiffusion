@@ -5,6 +5,7 @@ from lightning.pytorch.callbacks import Callback
 from src.metrics import contact_f1
 from src.model import build_model
 from src.io import load_model_weights
+from src.embeddings import OneHotEmbedding
 
 
 class RNADiffusionModule(L.LightningModule):
@@ -49,7 +50,11 @@ class RNADiffusionModule(L.LightningModule):
         self.log("test_loss", loss, on_step=False, on_epoch=True)
         self.log("test_f1", f1_score, on_step=False, on_epoch=True)
         return {"test_loss": loss, "test_f1": f1_score}
-
+    
+    def on_after_batch_transfer(self, batch, dataloader_idx):
+        batch["conditioning"] = OneHotEmbedding.outer_emb(batch["embedding"])
+        return batch
+    
     def configure_optimizers(self):
         return tr.optim.Adam(self.model.parameters(), lr=self.learning_rate)
 

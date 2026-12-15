@@ -18,6 +18,7 @@ from src.data import RNADataModule, build_dataloader
 from src.io import build_loggers, configure_logger, handle_metrics
 from src.metrics import contact_f1
 from src.run_io import RunIO
+from src.embeddings import OneHotEmbedding 
 from supervised.supervised_simpleunet import BackboneSimpleUNet
 
 def build_backbone_model(config):
@@ -79,7 +80,10 @@ class BackboneSupervisedModule(L.LightningModule):
         self.log("test_loss", loss, on_step=False, on_epoch=True)
         self.log("test_f1", f1_score, on_step=False, on_epoch=True)
         return {"test_loss": loss, "test_f1": f1_score}
+    def on_after_batch_transfer(self, batch, dataloader_idx):
 
+        batch["conditioning"] = OneHotEmbedding.outer_emb(batch["embedding"])
+        return batch
     def configure_optimizers(self):
         return tr.optim.Adam(self.model.parameters(), lr=self.learning_rate)
 
