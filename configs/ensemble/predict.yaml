@@ -1,0 +1,8 @@
+num_samples: 9
+base_seed: 42
+trials: 1
+consensus_sizes:
+  - 1
+  - 9
+threshold: 0.1
+get_best_and_worst: true
