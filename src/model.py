@@ -11,7 +11,8 @@ MODEL_REGISTRY = {
 DIFFUSER_REGISTRY = {
     "simple_unet": SimpleUNet,
     "symmetric_unet": SymmetricUNet,
-    "adagn1_k5_unet": AdaGN1_k5_UNet,
+    # "adagn1_k5_unet": AdaGN1_k5_UNet,
+    "adagn1_unet_k5": AdaGN1_k5_UNet, # compatibilidad con bprna hopfield
     "unet_k5_2bot_v3": unet_k5_2bot_v3,
 }
 

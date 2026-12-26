@@ -211,7 +211,7 @@ class DiffusionModel(nn.Module):
             xt_input, condition = self._prepare_backbone_inputs(xt, condition, lengths=lengths)
              # now xt_input is [B,C,H,W] one-hot, with padding handled, and condition is also padded
             unet_input = tr.cat([xt_input, condition], dim=1)
-            out = self.diffuser(unet_input, t)
+            out = self.diffuser(unet_input, t).float()  
 
             if return_logits:
                 return out

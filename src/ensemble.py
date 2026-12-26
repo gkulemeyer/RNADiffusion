@@ -115,7 +115,12 @@ def _generate_ensemble_batch( model, conditioning, lengths, sample_seeds, thresh
 
     for sample_seed in sample_seeds:
         tr.manual_seed(sample_seed)
-        with tr.inference_mode():
+        
+        with tr.inference_mode(), tr.autocast(
+            device_type="cuda",
+            dtype=tr.float16,
+            enabled=conditioning.is_cuda,
+        ):
             raw_sample_batch, logits_batch = model.sample(
                 conditioning,
                 lengths=lengths,
